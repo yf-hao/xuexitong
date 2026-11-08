@@ -107,6 +107,28 @@ def get_theme_palette(mode: str | None = None) -> ThemePalette:
     return LIGHT_THEME if (mode or get_theme_mode()) == "light" else DARK_THEME
 
 
+def publish_button_stylesheet(palette: ThemePalette) -> str:
+    return f"""
+        QPushButton {{
+            background-color: {palette.success};
+            color: #ffffff;
+            border: none;
+            border-radius: 4px;
+            padding: 4px 10px;
+            font-size: 12px;
+            font-weight: bold;
+        }}
+        QPushButton:hover {{
+            background-color: {palette.success_hover};
+            color: #ffffff;
+        }}
+        QPushButton:pressed {{
+            background-color: #1e7e34;
+            color: #ffffff;
+        }}
+    """
+
+
 def theme_label(mode: str) -> str:
     return "亮色" if mode == "light" else "暗色"
 
@@ -483,6 +505,29 @@ def _resolve_theme_stylesheet(widget: QWidget, mode: str | None = None) -> str:
 
     base_css = getattr(widget, "_theme_base_stylesheet", "")
     return themed_stylesheet(str(base_css or ""), mode)
+
+
+def context_menu_stylesheet() -> str:
+    return """
+        QMenu {
+            background-color: #2d2d30;
+            color: #ffffff;
+            border: 1px solid #3e3e42;
+            padding: 5px;
+        }
+        QMenu::item {
+            padding: 8px 25px;
+            border-radius: 3px;
+        }
+        QMenu::item:selected {
+            background-color: #094771;
+        }
+        QMenu::separator {
+            height: 1px;
+            background-color: #3e3e42;
+            margin: 5px 10px;
+        }
+    """
 
 
 def apply_theme_stylesheet(widget: QWidget, css: str | Callable[[ThemePalette], str], mode: str | None = None):

@@ -3,7 +3,7 @@
 """
 
 from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QTreeWidget, QTreeWidgetItem,
+    QWidget, QVBoxLayout, QHBoxLayout, QHeaderView, QTreeWidget, QTreeWidgetItem,
     QPushButton, QLabel, QFrame, QMessageBox, QMenu, QDialog, QLineEdit,
     QInputDialog
 )
@@ -13,7 +13,9 @@ from ui.dialogs.homework_publish_dialog import HomeworkPublishDialog
 from ui.theme import (
     apply_theme_stylesheet,
     bind_theme_tree,
+    context_menu_stylesheet,
     get_theme_palette,
+    publish_button_stylesheet,
     themed_message_box,
     themed_text_input,
 )
@@ -360,12 +362,23 @@ class HomeworkLibraryView(QWidget):
         # ====== 中部：作业列表 ======
         self.library_tree = QTreeWidget()
         self.library_tree.setHeaderLabels(["名称", "题量", "分值", "创建者", "创建时间", "操作"])
-        self.library_tree.setColumnWidth(0, 400)
-        self.library_tree.setColumnWidth(1, 80)
-        self.library_tree.setColumnWidth(2, 80)
-        self.library_tree.setColumnWidth(3, 120)
-        self.library_tree.setColumnWidth(4, 120)
-        self.library_tree.setColumnWidth(5, 100)
+        library_header = self.library_tree.header()
+        library_header.setStretchLastSection(False)
+        library_header.setSectionResizeMode(
+            0, QHeaderView.ResizeMode.Stretch
+        )
+        homework_column_widths = {
+            1: 76,
+            2: 76,
+            3: 112,
+            4: 146,
+            5: 76,
+        }
+        for column, width in homework_column_widths.items():
+            library_header.setSectionResizeMode(
+                column, QHeaderView.ResizeMode.Fixed
+            )
+            library_header.resizeSection(column, width)
         self.library_tree.setRootIsDecorated(False)
         self.library_tree.setUniformRowHeights(True)
         self.library_tree.setItemsExpandable(False)
@@ -658,25 +671,7 @@ class HomeworkLibraryView(QWidget):
 
         publish_btn = QPushButton("发布")
         publish_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        apply_theme_stylesheet(publish_btn, lambda palette: f"""
-            QPushButton {{
-                background-color: {palette.success};
-                color: #ffffff;
-                border: none;
-                border-radius: 4px;
-                padding: 4px 10px;
-                font-size: 12px;
-                font-weight: bold;
-            }}
-            QPushButton:hover {{
-                background-color: {palette.success_hover};
-                color: #ffffff;
-            }}
-            QPushButton:pressed {{
-                background-color: #1e7e34;
-                color: #ffffff;
-            }}
-        """)
+        apply_theme_stylesheet(publish_btn, publish_button_stylesheet)
         publish_btn.clicked.connect(lambda checked=False, data=dict(work_data): self.publish_work(data))
         layout.addWidget(publish_btn)
         return action_widget
@@ -748,26 +743,7 @@ class HomeworkLibraryView(QWidget):
         
         # 创建菜单
         menu = QMenu(self)
-        apply_theme_stylesheet(menu, """
-            QMenu {
-                background-color: #2d2d30;
-                color: #ffffff;
-                border: 1px solid #3e3e42;
-                padding: 5px;
-            }
-            QMenu::item {
-                padding: 8px 25px;
-                border-radius: 3px;
-            }
-            QMenu::item:selected {
-                background-color: #094771;
-            }
-            QMenu::separator {
-                height: 1px;
-                background-color: #3e3e42;
-                margin: 5px 10px;
-            }
-        """)
+        apply_theme_stylesheet(menu, context_menu_stylesheet())
         
         if item_type == 'folder':
             # 文件夹菜单

@@ -531,6 +531,8 @@ class MainWindow(QMainWindow):
         self.nav_list.clear()
         self.material_tree.clear()
         self.clazz_box.clear()
+        if hasattr(self, "exam_view"):
+            self.exam_view.on_course_changed()
         
         self._load_course_details(course)
         self._load_class_list(course)
@@ -655,7 +657,9 @@ class MainWindow(QMainWindow):
                 current_nav = items[0]
                 self.nav_list.setCurrentItem(current_nav)
 
-        if current_nav:
+        if self.stacked_widget.currentWidget() is self.exam_view:
+            self.exam_view.on_show()
+        elif current_nav:
             self.on_nav_selected(current_nav)
             
             # Restore sub-feature
