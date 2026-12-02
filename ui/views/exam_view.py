@@ -1,5 +1,5 @@
 import re
-from urllib.parse import urlencode, urljoin
+from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 from PyQt6.QtCore import (
@@ -10,7 +10,7 @@ from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (
     QAbstractItemView, QDialog, QHeaderView, QHBoxLayout, QLabel,
     QPushButton, QMenu, QMessageBox, QStyle, QStyledItemDelegate,
-    QTableWidget, QTableWidgetItem, QTabWidget, QTreeWidget,
+    QLineEdit, QTableWidget, QTableWidgetItem, QTabWidget, QTreeWidget,
     QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -18,6 +18,10 @@ from core.apis.exam_paper_library_api import (
     copy_exam_paper, delete_exam_paper, fetch_exam_paper_folders,
     fetch_exam_paper_library_folder_html, fetch_exam_paper_library_html,
     move_exam_paper, rename_exam_paper,
+)
+from core.apis.exam_security_api import (
+    ExamSafePasswordError, is_exam_safe_password_page,
+    verify_exam_safe_password,
 )
 from core.utils.exam_paper_library_parser import (
     parse_exam_paper_library_form_fields, parse_exam_paper_library_html,
@@ -422,18 +426,58 @@ def _extract_progress_counts(progress_node):
     return counts
 
 
+def _query_value(url, keys):
+    query = parse_qs(urlsplit(str(url or "")).query, keep_blank_values=True)
+    for key in keys:
+        values = query.get(key) or []
+        if values and str(values[0]).strip():
+            return str(values[0]).strip()
+    return ""
+
+
 class ExamListLoadWorker(QThread):
     loaded = pyqtSignal(int, object)
     failed = pyqtSignal(int, str)
+    password_required = pyqtSignal(int, str, object)
+    password_rejected = pyqtSignal(int, str, object, str)
 
     URL = "https://mooc2-gray.chaoxing.com/mooc2-ans/exam/test"
 
-    def __init__(self, session, course_params, class_id, request_id, parent=None):
+    def __init__(
+        self, session, course_params, class_id, request_id,
+        parent=None, safe_password="",
+    ):
         super().__init__(parent)
         self.session = session
         self.course_params = dict(course_params or {})
         self.class_id = str(class_id)
         self.request_id = request_id
+        self.safe_password = str(safe_password or "")
+
+    def _fetch_exam_page(self, query, form_data, referer):
+        return self.session.post(
+            self.URL,
+            params=query,
+            data=form_data,
+            headers={
+                "Accept": (
+                    "text/html,application/xhtml+xml,application/xml;q=0.9,"
+                    "image/avif,image/webp,image/apng,*/*;q=0.8"
+                ),
+                "Accept-Language": "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7",
+                "Cache-Control": "no-cache",
+                "Content-Type": "application/x-www-form-urlencoded",
+                "Origin": "https://mooc2-gray.chaoxing.com",
+                "Pragma": "no-cache",
+                "Referer": referer,
+                "User-Agent": (
+                    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/154.0.0.0 Safari/537.36"
+                ),
+            },
+            timeout=20,
+        )
 
     def run(self):
         try:
@@ -465,34 +509,57 @@ class ExamListLoadWorker(QThread):
                 "perspectiveType": "0",
             }
             referer = f"{self.URL}?{urlencode(query)}"
-            response = self.session.post(
-                self.URL,
-                params=query,
-                data=form_data,
-                headers={
-                    "Accept": (
-                        "text/html,application/xhtml+xml,application/xml;q=0.9,"
-                        "image/avif,image/webp,image/apng,*/*;q=0.8"
-                    ),
-                    "Accept-Language": "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7",
-                    "Cache-Control": "no-cache",
-                    "Content-Type": "application/x-www-form-urlencoded",
-                    "Origin": "https://mooc2-gray.chaoxing.com",
-                    "Pragma": "no-cache",
-                    "Referer": referer,
-                    "User-Agent": (
-                        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-                        "AppleWebKit/537.36 (KHTML, like Gecko) "
-                        "Chrome/154.0.0.0 Safari/537.36"
-                    ),
-                },
-                timeout=20,
-            )
+            response = self._fetch_exam_page(query, form_data, referer)
             response.raise_for_status()
             response_url = str(getattr(response, "url", "") or "").lower()
             if "passport2.chaoxing.com" in response_url:
                 raise RuntimeError("登录状态已失效，请重新登录")
 
+            if is_exam_safe_password_page(response.text):
+                if not self.safe_password:
+                    self.password_required.emit(
+                        self.request_id,
+                        self.class_id,
+                        self.course_params,
+                    )
+                    return
+
+                redirect_url = verify_exam_safe_password(
+                    self.session,
+                    course_id,
+                    cpi,
+                    self.safe_password,
+                    referer=str(getattr(response, "url", "") or referer),
+                )
+                self.safe_password = ""
+                if redirect_url:
+                    response = self.session.get(
+                        redirect_url,
+                        headers={"Referer": referer},
+                        timeout=20,
+                    )
+                else:
+                    response = self._fetch_exam_page(
+                        query, form_data, referer
+                    )
+                response.raise_for_status()
+                response_url = str(
+                    getattr(response, "url", "") or ""
+                ).lower()
+                if "passport2.chaoxing.com" in response_url:
+                    raise RuntimeError("登录状态已失效，请重新登录")
+                if is_exam_safe_password_page(response.text):
+                    raise RuntimeError("安全口令验证后仍需要验证，请检查口令或权限")
+
+            page_url = str(getattr(response, "url", "") or "")
+            page_course_id = (
+                _query_value(page_url, ("courseid", "courseId")) or course_id
+            )
+            page_class_id = (
+                _query_value(page_url, ("clazzid", "clazzId", "classId"))
+                or self.class_id
+            )
+            page_cpi = _query_value(page_url, ("cpi",)) or cpi
             soup = BeautifulSoup(response.text or "", "lxml")
             exams = []
             for item in soup.select("div.taskList ul > li[data]"):
@@ -508,9 +575,9 @@ class ExamListLoadWorker(QThread):
                 exams.append({
                     "id": task_id,
                     "title": title or "未命名考试",
-                    "course_id": course_id,
-                    "class_id": self.class_id,
-                    "cpi": cpi,
+                    "course_id": page_course_id,
+                    "class_id": page_class_id,
+                    "cpi": page_cpi,
                     "class_name": (
                         str(class_node.get("title") or "").strip()
                         or class_node.get_text(" ", strip=True)
@@ -521,14 +588,23 @@ class ExamListLoadWorker(QThread):
                     ),
                     "progress_counts": _extract_progress_counts(progress_node),
                     "marking_url": (
-                        urljoin(self.URL, marking_node.get("href", ""))
+                        urljoin(page_url or self.URL, marking_node.get("href", ""))
                         if marking_node else ""
                     ),
                 })
 
             self.loaded.emit(self.request_id, exams)
+        except ExamSafePasswordError as exc:
+            self.password_rejected.emit(
+                self.request_id,
+                self.class_id,
+                self.course_params,
+                str(exc),
+            )
         except Exception as exc:
             self.failed.emit(self.request_id, str(exc))
+        finally:
+            self.safe_password = ""
 
 
 class ExamPaperLibraryLoadWorker(QThread):
@@ -1782,7 +1858,9 @@ class ExamView(QWidget):
             self._library_workers.remove(worker)
             worker.deleteLater()
 
-    def _load_exam_list(self, class_id, course_params, request_id):
+    def _load_exam_list(
+        self, class_id, course_params, request_id, safe_password=""
+    ):
         self._marking_buttons = {}
         self.exam_table.setRowCount(0)
         class_name = str(self.get_class_name_callback() or "").strip()
@@ -1799,12 +1877,54 @@ class ExamView(QWidget):
             class_id,
             request_id,
             self,
+            safe_password=safe_password,
         )
         self._exam_workers.append(worker)
         worker.loaded.connect(self._on_exam_list_loaded)
         worker.failed.connect(self._on_exam_list_failed)
+        worker.password_required.connect(self._on_exam_password_required)
+        worker.password_rejected.connect(self._on_exam_password_rejected)
         worker.finished.connect(self._on_exam_worker_finished)
         worker.start()
+
+    def _on_exam_password_required(self, request_id, class_id, course_params):
+        self._prompt_exam_safe_password(
+            request_id, class_id, course_params
+        )
+
+    def _on_exam_password_rejected(
+        self, request_id, class_id, course_params, message
+    ):
+        self._prompt_exam_safe_password(
+            request_id, class_id, course_params, error_message=message
+        )
+
+    def _prompt_exam_safe_password(
+        self, request_id, class_id, course_params, error_message=""
+    ):
+        if request_id != self._exam_request_id:
+            return
+        label = "该课程设置了安全口令，请输入后继续："
+        if error_message:
+            label = f"{error_message}\n请重新输入安全口令："
+        password, accepted = themed_text_input(
+            self,
+            "验证考试安全口令",
+            label,
+            echo_mode=QLineEdit.EchoMode.Password,
+        )
+        if not accepted:
+            self.status_label.setText("已取消安全口令验证")
+            return
+        if not password:
+            self.status_label.setText("安全口令不能为空")
+            return
+        self._load_exam_list(
+            class_id,
+            course_params,
+            request_id,
+            safe_password=password,
+        )
 
     def _on_exam_list_loaded(self, request_id, exams):
         if request_id != self._exam_request_id:
