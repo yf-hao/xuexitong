@@ -188,11 +188,10 @@ class QRCodeDialog(QDialog):
         if self._details_dialog is not None:
             self.detach_details_dialog(self._details_dialog)
 
-        standalone_width = dialog.width()
         dialog.setWindowFlags(Qt.WindowType.Widget)
         dialog.setModal(False)
         dialog.setWindowModality(Qt.WindowModality.NonModal)
-        dialog.setMinimumWidth(standalone_width)
+        dialog.setMinimumWidth(0)
         if hasattr(dialog, "close_btn"):
             dialog.close_btn.hide()
         self.setMinimumWidth(self._qr_panel.width())
@@ -203,13 +202,26 @@ class QRCodeDialog(QDialog):
         )
         screen = QApplication.screenAt(self.frameGeometry().center()) or self.screen()
         available = screen.availableGeometry() if screen is not None else None
+        detail_width = dialog.width()
+        if available is not None:
+            # Keep the QR panel intact and fit the attached details panel into
+            # the remaining screen width.
+            detail_width = min(
+                detail_width,
+                max(360, available.width() - self._qr_panel.width() - 24),
+            )
+        # The QR panel has a fixed 572px width. Keep it as the non-stretching
+        # first column so the details widget can never take space from it.
+        self._window_layout.setStretch(0, 0)
+        self._window_layout.setStretch(1, 1)
+        dialog.resize(detail_width, self._qr_panel.height())
+        dialog.setMinimumWidth(0)
+        dialog.setMaximumWidth(16777215)
         self._window_layout.addWidget(dialog, stretch=1)
         dialog.show()
         self.set_details_loading(False)
         self._window_layout.activate()
-        self.resize(
-            self._qr_panel.width() + dialog.width(), self._qr_panel.height()
-        )
+        self.resize(self._qr_panel.width() + detail_width, self._qr_panel.height())
         if available is not None:
             frame = self.frameGeometry()
             x = available.left() + max(0, (available.width() - frame.width()) // 2)

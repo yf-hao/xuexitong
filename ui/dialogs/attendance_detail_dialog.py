@@ -565,7 +565,8 @@ class AttendanceDetailDialog(QDialog):
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText("搜索姓名或学号...")
         self.search_input.setClearButtonEnabled(True)
-        self.search_input.setFixedWidth(220)
+        self.search_input.setMinimumWidth(80)
+        self.search_input.setMaximumWidth(220)
         apply_theme_stylesheet(self.search_input, """
             QLineEdit {
                 background-color: #2d2d2d;
@@ -580,7 +581,7 @@ class AttendanceDetailDialog(QDialog):
         self.search_input.returnPressed.connect(self._execute_search)
 
         self.search_btn = QPushButton("搜索")
-        self.search_btn.setFixedWidth(72)
+        self.search_btn.setFixedWidth(56)
         apply_theme_stylesheet(self.search_btn, """
             QPushButton {
                 font-size: 12px;
