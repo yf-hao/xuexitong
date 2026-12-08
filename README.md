@@ -2,20 +2,6 @@
 
 基于 PyQt6 开发的学习通教师端功能增强工具。
 
-## 界面预览
-
-**主界面**
-
-![学习通教学助手主界面](assets/screenshots/main-window.png)
-
-**AI 自动批阅**
-
-![考试 AI 自动批阅工作区](assets/screenshots/ai-grading.png)
-
-**缺勤统计与一键提醒**
-
-![缺勤统计、学生消息和一键提醒](assets/screenshots/absence-stats.png)
-
 ## 主要功能
 
 - **课程与班级管理**：按学期查看课程、切换教学班；支持新建或克隆课程、维护课程信息，并管理班级和教学团队。
@@ -35,6 +21,20 @@
 - **AI 处理重复性工作**：可根据评分要求自动批阅考试答案和附件，也可生成学生提问的答疑草稿；教师能查看评分记录并重试失败任务。
 - **便于跟进学生**：从缺勤和作业统计中查看学生情况并直接发送消息，减少查找学生和切换会话的步骤。
 - **多平台桌面应用**：基于 PyQt6，提供 Windows、macOS（Intel 与 Apple Silicon）和 Linux 构建。
+
+## 界面预览
+
+**主界面**
+
+![学习通教学助手主界面](assets/screenshots/main-window.png)
+
+**AI 自动批阅**
+
+![考试 AI 自动批阅工作区](assets/screenshots/ai-grading.png)
+
+**缺勤统计与一键提醒**
+
+![缺勤统计、学生消息和一键提醒](assets/screenshots/absence-stats.png)
 
 ## 🚀 自动发布指南 (CI/CD Guide)
 
