@@ -12,6 +12,10 @@
 
 ![考试 AI 自动批阅工作区](assets/screenshots/ai-grading.png)
 
+**缺勤统计与一键提醒**
+
+![缺勤统计、学生消息和一键提醒](assets/screenshots/absence-stats.png)
+
 ## 主要功能
 
 - **课程与班级管理**：按学期查看课程、切换教学班；支持新建或克隆课程、维护课程信息，并管理班级和教学团队。
