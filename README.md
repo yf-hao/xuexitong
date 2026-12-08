@@ -4,7 +4,13 @@
 
 ## 界面预览
 
+**主界面**
+
 ![学习通教学助手主界面](assets/screenshots/main-window.png)
+
+**AI 自动批阅**
+
+![考试 AI 自动批阅工作区](assets/screenshots/ai-grading.png)
 
 ## 主要功能
 
