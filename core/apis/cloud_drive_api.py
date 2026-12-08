@@ -411,11 +411,24 @@ class CloudDriveAPI:
                     else:
                         filename = f"file_{file_id}"
 
+                # 还原文件夹上传时为绕过云盘类型限制追加的临时后缀。
+                if filename.endswith("__temp__.ts"):
+                    filename = filename[:-len("__temp__.ts")]
+
                 # 确保保存路径存在
                 os.makedirs(os.path.dirname(save_path) if os.path.dirname(save_path) else '.', exist_ok=True)
 
                 # 保存文件
-                full_save_path = os.path.join(save_path, filename) if os.path.isdir(save_path) else save_path
+                if os.path.isdir(save_path):
+                    full_save_path = os.path.join(save_path, filename)
+                else:
+                    full_save_path = save_path
+                    save_name = os.path.basename(full_save_path)
+                    if save_name.endswith("__temp__.ts"):
+                        full_save_path = os.path.join(
+                            os.path.dirname(full_save_path),
+                            save_name[:-len("__temp__.ts")],
+                        )
 
                 total_size = int(response.headers.get('content-length', 0))
                 downloaded = 0
@@ -530,13 +543,17 @@ class CloudDriveAPI:
                     is_file = item.get("isfile", False)
                     
                     if is_file:
+                        local_filename = (
+                            item_name[:-len("__temp__.ts")]
+                            if item_name.endswith("__temp__.ts") else item_name
+                        )
                         # 收集文件信息
                         files_to_download.append({
                             "file_id": item.get("id"),
                             "encrypted_id": item.get("encryptedId"),
                             "folder_id": current_folder_id,
                             "name": item_name,
-                            "local_path": current_local_path
+                            "local_path": os.path.join(current_local_path, local_filename)
                         })
                     else:
                         # 创建子文件夹并递归收集
@@ -1024,7 +1041,7 @@ class CloudDriveAPI:
                 "error": str(e)
             }
 
-    def upload_file_to_cloud(self, upload_url, file_path, token, progress_callback=None, cancel_callback=None):
+    def upload_file_to_cloud(self, upload_url, file_path, token, progress_callback=None, cancel_callback=None, upload_filename=None):
         """
         上传文件到云盘（支持进度回调和取消）
 
@@ -1046,7 +1063,7 @@ class CloudDriveAPI:
             full_url = f"https://pan-yz.cldisk.com{upload_url}"
 
             # 获取文件名和大小
-            filename = os.path.basename(file_path)
+            filename = upload_filename or os.path.basename(file_path)
             total_size = os.path.getsize(file_path)
 
             # 使用 MultipartEncoderMonitor 实现真实网络传输进度
@@ -1097,7 +1114,9 @@ class CloudDriveAPI:
                 else:
                     return {
                         "success": False,
-                        "error": result.get("msg", "上传失败")
+                        "error": result.get("msg", "上传失败"),
+                        "code": result.get("code"),
+                        "new_code": result.get("newCode"),
                     }
             else:
                 return {

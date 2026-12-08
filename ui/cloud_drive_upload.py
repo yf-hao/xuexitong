@@ -27,6 +27,8 @@ class FolderUploadThread(QThread):
         "resId",
         "resid",
     )
+    _TEMP_UPLOAD_SUFFIX = "__temp__.ts"
+    _UNSUPPORTED_TYPE_MARKERS = ("不能识别的文件类型", "不支持的文件类型", "文件类型不支持")
 
     def __init__(self, crawler, local_folder, cloud_info, current_folder_id):
         super().__init__()
@@ -266,6 +268,26 @@ class FolderUploadThread(QThread):
             progress_callback=on_progress,
             cancel_callback=should_cancel,
         )
+
+        error_text = str(result.get("error", ""))
+        if (not result.get("success") and not result.get("cancelled")
+                and (str(result.get("code")) == "-6"
+                     or any(marker in error_text for marker in self._UNSUPPORTED_TYPE_MARKERS))):
+            retry_url = self.crawler.generate_upload_url(
+                puid=self.cloud_info.get("currentPuid"),
+                folder_id=folder_id,
+                _token=self.cloud_info.get("_token"),
+                p_auth_token=self.cloud_info.get("token"),
+            )
+            if retry_url.get("success"):
+                result = self.crawler.upload_file_to_cloud(
+                    upload_url=retry_url.get("upload_url"),
+                    file_path=file_path,
+                    token=self.cloud_info.get("token"),
+                    progress_callback=on_progress,
+                    cancel_callback=should_cancel,
+                    upload_filename=os.path.basename(file_path) + self._TEMP_UPLOAD_SUFFIX,
+                )
 
         if result.get("success"):
             file_result = {

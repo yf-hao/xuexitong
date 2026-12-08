@@ -99,13 +99,17 @@ class BatchDownloadThread(QThread):
             for item in self.items:
                 item_name = item.get("name", "未知")
                 if item.get("isfile"):
+                    local_name = (
+                        item_name[:-len("__temp__.ts")]
+                        if item_name.endswith("__temp__.ts") else item_name
+                    )
                     result = self.crawler.download_file(
                         file_id=item.get("id"),
                         encrypted_id=item.get("encryptedId"),
                         puid=self.cloud_info.get("currentPuid"),
                         current_folder_id=self.current_folder_id,
                         token=self.cloud_info.get("token"),
-                        save_path=self.save_path,
+                        save_path=os.path.join(self.save_path, local_name),
                     )
                     if result.get("success"):
                         summary["completed_items"] += 1
@@ -224,6 +228,27 @@ class UploadThread(QThread):
                     progress_callback=on_progress,
                     cancel_callback=should_cancel
                 )
+
+                error_text = str(upload_result.get("error", ""))
+                unsupported_markers = ("不能识别的文件类型", "不支持的文件类型", "文件类型不支持")
+                if (not upload_result.get("success") and not upload_result.get("cancelled")
+                        and (str(upload_result.get("code")) == "-6"
+                             or any(marker in error_text for marker in unsupported_markers))):
+                    retry_url = self.crawler.generate_upload_url(
+                        puid=self.cloud_info.get("currentPuid"),
+                        folder_id=self.current_folder_id,
+                        _token=self.cloud_info.get("_token"),
+                        p_auth_token=self.cloud_info.get("token"),
+                    )
+                    if retry_url.get("success"):
+                        upload_result = self.crawler.upload_file_to_cloud(
+                            upload_url=retry_url.get("upload_url"),
+                            file_path=file_path,
+                            token=self.cloud_info.get("token"),
+                            progress_callback=on_progress,
+                            cancel_callback=should_cancel,
+                            upload_filename=filename + "__temp__.ts",
+                        )
 
                 if upload_result.get("success"):
                     success_files.append(filename)
@@ -1064,11 +1089,15 @@ class CloudDriveView(QWidget):
         item_name = file_data.get("name", "未知")
 
         if is_file:
+            suggested_name = (
+                item_name[:-len("__temp__.ts")]
+                if item_name.endswith("__temp__.ts") else item_name
+            )
             # 下载文件：选择保存位置
             save_path, _ = QFileDialog.getSaveFileName(
                 self,
                 "保存文件",
-                os.path.join(self._get_default_download_dir(), item_name),
+                os.path.join(self._get_default_download_dir(), suggested_name),
                 "所有文件 (*.*)",
             )
 
